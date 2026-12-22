@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>海战：航母编队 Carrier Battle</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #06121f;
+    display: flex; align-items: center; justify-content: center;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    overflow: hidden; touch-action: none;
+  }
+  #wrap { position: relative; }
+  canvas {
+    display: block; border-radius: 8px;
+    box-shadow: 0 0 40px rgba(60, 140, 220, .22);
+  }
+  #hud {
+    position: absolute; top: 8px; left: 12px; right: 92px;
+    display: flex; justify-content: space-between;
+    color: #bfe0ff; font-size: 14px; pointer-events: none; text-shadow: 0 1px 3px #000;
+  }
+  .hbtn {
+    position: absolute; top: 5px;
+    background: rgba(255,255,255,.12); border: none; border-radius: 6px;
+    color: #fff; font-size: 15px; height: 28px; cursor: pointer;
+  }
+  #strikeBtn { right: 46px; width: 62px; }
+  #muteBtn { right: 8px; width: 32px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="540" height="600"></canvas>
+  <div id="hud">
+    <span id="score">得分 0</span>
+    <span id="best">最高 0</span>
+  </div>
+  <button id="strikeBtn" title="舰载机空袭 (空格)">🛫空袭</button>
+  <button id="muteBtn" title="静音 (M)">🔊</button>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const $score = document.getElementById('score'), $best = document.getElementById('best'),
+        $mute = document.getElementById('muteBtn'), $strike = document.getElementById('strikeBtn');
+  const BOSS_FACE = new Image();
+  BOSS_FACE.src = 'data:image/jpeg;base64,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';
+
+  // ---------- 可调参数 ----------
+  const CARRIER_HP = 150;          // 我方航母血量
+  const PLAYER_ESCORT_N = 3;       // 我方护航舰数量
+  const PLAYER_ESCORT_HP = 40;
+  const STRIKE_CD = 480;           // 空袭冷却（帧，8秒）
+  const STRIKE_PLANES = 4;         // 空袭机群数量
+  const BOMB_DMG = 25, BOMB_R = 52;// 炸弹伤害/半径
+  const ENEMY_STRIKE_CD = 720;     // 敌方空袭冷却
+  const WAVE_REPAIR = 20;          // 过波航母维修量
+  const WAVE_BONUS = 300;
+
+  // ---------- 音效 ----------
+  let audioCtx = null, muted = false;
+  function initAudio() {
+    if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function beep(f, d, t = 'square', v = .06, slide = 0) {
+    if (muted || !audioCtx) return;
+    try {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = t; o.frequency.setValueAtTime(f, audioCtx.currentTime);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, slide), audioCtx.currentTime + d);
+      g.gain.setValueAtTime(v, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.0001, audioCtx.currentTime + d);
+      o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + d);
+    } catch (e) {}
+  }
+  function boom(dur = .3, v = .16, cut = 800) {
+    if (muted || !audioCtx) return;
+    try {
+      const n = Math.floor(audioCtx.sampleRate * dur), buf = audioCtx.createBuffer(1, n, audioCtx.sampleRate),
+            d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const s = audioCtx.createBufferSource(); s.buffer = buf;
+      const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut;
+      const g = audioCtx.createGain(); g.gain.value = v;
+      s.connect(f); f.connect(g); g.connect(audioCtx.destination); s.start();
+    } catch (e) {}
+  }
+  const sfx = {
+    shot()  { beep(500, .07, 'square', .03, 220); },
+    hit()   { beep(200, .07, 'sawtooth', .05, 100); },
+    boom()  { boom(.35, .18, 700); },
+    bigBoom(){ boom(.8, .26, 450); beep(70, .5, 'sawtooth', .12, 30); },
+    plane() { beep(900, .25, 'sawtooth', .03, 1400); },
+    alarm() { beep(600, .3, 'square', .06); setTimeout(() => beep(500, .4, 'square', .06), 320); },
+    lose()  { [392, 311, 262, 196].forEach((f, i) => setTimeout(() => beep(f, .3, 'triangle', .1), i * 230)); },
+    wave()  { [523, 659, 784].forEach((f, i) => setTimeout(() => beep(f, .15, 'square', .06), i * 120)); },
+  };
+  function toggleMute() { muted = !muted; $mute.textContent = muted ? '🔇' : '🔊'; }
+  $mute.addEventListener('click', e => { e.stopPropagation(); initAudio(); toggleMute(); });
+
+  // ---------- 状态 ----------
+  const ST_START = 0, ST_PLAY = 1, ST_OVER = 2;
+  let state = ST_START, paused = false, frame = 0, shake = 0;
+  let score = 0, best = +(localStorage.getItem('carrierBest') || 0);
+  let wave = 0, waveBanner = 0, strikeCd = 0, enemyStrikeCd = 0;
+  $best.textContent = '最高 ' + best;
+
+  let ships = [], shells = [], planes = [], bombs = [], particles = [], wakes = [];
+  const carrier = { x: W / 2, y: 500 };   // 我方航母操控点
+
+  function makeShip(side, kind, x, y, hp) {
+    return { side, kind, x, y, hp, maxHp: hp,
+             w: kind === 'carrier' ? 40 : 22, h: kind === 'carrier' ? 96 : 44,
+             cd: 60 + Math.floor(Math.random() * 80), dead: false,
+             off: null, bob: Math.random() * 6.28 };
+  }
+  const P_FORM = [[-72, 34], [72, 34], [0, 74], [-72, 100], [72, 100]];  // 我方护航阵位
+  const E_FORM = [[-72, 40], [72, 40], [0, 80], [-72, 116], [72, 116]]; // 敌方护航阵位
+
+  function buildFleets() {
+    ships = [];
+    const pc = makeShip('P', 'carrier', W / 2, 500, CARRIER_HP);
+    ships.push(pc);
+    for (let i = 0; i < PLAYER_ESCORT_N; i++) {
+      const e = makeShip('P', 'escort', W / 2 + P_FORM[i][0], 500 + P_FORM[i][1], PLAYER_ESCORT_HP);
+      e.off = P_FORM[i]; e.follow = pc;
+      ships.push(e);
+    }
+    spawnEnemyWave();
+  }
+  function spawnEnemyWave() {
+    wave++; waveBanner = 120;
+    const ehp = 25 + 8 * wave;
+    const ec = makeShip('E', 'carrier', W / 2, 90, 100 + 30 * wave);
+    ships.push(ec);
+    const n = Math.min(1 + wave, PLAYER_ESCORT_N + 2);
+    for (let i = 0; i < n; i++) {
+      const e = makeShip('E', 'escort', W / 2 + E_FORM[i][0], 90 + E_FORM[i][1], ehp);
+      e.off = E_FORM[i]; e.follow = ec;
+      ships.push(e);
+    }
+  }
+
+  const alive = side => ships.filter(s => !s.dead && s.side === side);
+  function nearest(ship, list) {
+    let tb = null, bd = 1e18;
+    for (const s of list) {
+      const d = (s.x - ship.x) * (s.x - ship.x) + (s.y - ship.y) * (s.y - ship.y);
+      if (d < bd) { bd = d; tb = s; }
+    }
+    return tb;
+  }
+
+  function explode(x, y, color, n = 16, pow = 1) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = (Math.random() * 3 + 1) * pow;
+      particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 26 + Math.random() * 18, color });
+    }
+  }
+  function splash(x, y) {
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2, s = Math.random() * 2 + .5;
+      particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1, life: 20 + Math.random() * 10, color: '#bfe8ff' });
+    }
+  }
+
+  function hitShip(s, dmg, x, y) {
+    if (s.dead) return;
+    s.hp -= dmg; splash(x, y); sfx.hit();
+    if (s.hp <= 0) {
+      s.dead = true;
+      explode(s.x, s.y, s.kind === 'carrier' ? '#ffb46e' : '#c05de0', s.kind === 'carrier' ? 60 : 26, s.kind === 'carrier' ? 2.2 : 1.2);
+      shake = s.kind === 'carrier' ? 22 : 8;
+      s.kind === 'carrier' ? sfx.bigBoom() : sfx.boom();
+      if (s.side === 'E') score += s.kind === 'carrier' ? 200 : 50;
+      updateHud();
+    }
+  }
+
+  function areaDamage(x, y, side, dmg) {
+    for (const s of ships) {
+      if (s.dead || s.side === side) continue;
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d < BOMB_R) hitShip(s, Math.round(dmg * (1 - d / BOMB_R / 2)), s.x, s.y);
+    }
+  }
+
+  function launchStrike(side, from) {
+    const foes = alive(side === 'P' ? 'E' : 'P');
+    if (!foes.length) return;
+    sfx.plane();
+    for (let i = 0; i < STRIKE_PLANES; i++) {
+      const tgt = nearest(from, foes);
+      planes.push({ x: from.x + (i - STRIKE_PLANES / 2) * 14, y: from.y, side,
+                    vx: 0, vy: side === 'P' ? -2.6 : 2.6, tgt, phase: 'out', i });
+    }
+  }
+
+  function updateHud() {
+    $score.textContent = '得分 ' + score;
+    $best.textContent = '最高 ' + best;
+  }
+
+  function startGame() {
+    state = ST_PLAY; paused = false; score = 0; frame = 0; shake = 0;
+    shells = []; planes = []; bombs = []; particles = []; wakes = [];
+    carrier.x = W / 2; carrier.y = 500;
+    strikeCd = 120; enemyStrikeCd = 400;
+    buildFleets(); updateHud();
+  }
+
+  // ---------- 输入 ----------
+  const keys = {}; let pointer = null;
+  addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'Space') { e.preventDefault(); initAudio(); if (state !== ST_PLAY) startGame(); else if (strikeCd <= 0) { strikeCd = STRIKE_CD; launchStrike('P', carrier); } }
+    if (e.code === 'KeyM') toggleMute();
+    if ((e.code === 'KeyP' || e.code === 'Escape') && state === ST_PLAY) paused = !paused;
+  });
+  addEventListener('keyup', e => keys[e.code] = false);
+  function toGame(ev) {
+    const r = cv.getBoundingClientRect(), t = ev.touches ? ev.touches[0] : ev;
+    return { x: (t.clientX - r.left) * W / r.width, y: (t.clientY - r.top) * H / r.height };
+  }
+  cv.addEventListener('mousemove', e => { if (state === ST_PLAY && !paused) pointer = toGame(e); });
+  cv.addEventListener('mousedown', () => { initAudio(); if (state !== ST_PLAY) startGame(); else if (paused) paused = false; });
+  cv.addEventListener('touchstart', e => { e.preventDefault(); initAudio(); if (state !== ST_PLAY) startGame(); else if (paused) paused = false; pointer = toGame(e); }, { passive: false });
+  cv.addEventListener('touchmove', e => { e.preventDefault(); pointer = toGame(e); }, { passive: false });
+  cv.addEventListener('touchend', () => pointer = null);
+  $strike.addEventListener('click', e => {
+    e.stopPropagation(); initAudio();
+    if (state === ST_PLAY && strikeCd <= 0 && !paused) { strikeCd = STRIKE_CD; launchStrike('P', carrier); }
+  });
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (state === ST_PLAY) paused = true; });
+
+  // ---------- 更新 ----------
+  function update() {
+    frame++;
+    window.__fr = frame; window.__w = wave; window.__st = state;
+    window.__strike = () => { if (state === ST_PLAY && strikeCd <= 0) { strikeCd = STRIKE_CD; launchStrike('P', carrier); } };
+    if (state !== ST_PLAY || paused) return;
+    if (waveBanner > 0) waveBanner--;
+
+    // ---- 我方航母操控 ----
+    let dx = 0, dy = 0;
+    if (keys['ArrowLeft'] || keys['KeyA']) dx -= 1;
+    if (keys['ArrowRight'] || keys['KeyD']) dx += 1;
+    if (keys['ArrowUp'] || keys['KeyW']) dy -= 1;
+    if (keys['ArrowDown'] || keys['KeyS']) dy += 1;
+    if (!dx && !dy && pointer) {
+      const ddx = pointer.x - carrier.x, ddy = pointer.y - carrier.y;
+      if (Math.hypot(ddx, ddy) > 10) { dx = ddx; dy = ddy; }
+    }
+    if (dx || dy) {
+      const n = Math.hypot(dx, dy);
+      carrier.x = Math.max(50, Math.min(W - 50, carrier.x + dx / n * 2.6));
+      carrier.y = Math.max(430, Math.min(560, carrier.y + dy / n * 2.6));
+    }
+    if (strikeCd > 0) strikeCd--;
+    if (enemyStrikeCd > 0) enemyStrikeCd--;
+
+    // ---- 舰船行为 ----
+    for (const s of ships) {
+      if (s.dead) continue;
+      s.bob += 0.05;
+      if (s.kind === 'carrier' && s.side === 'P') { s.x = carrier.x; s.y = carrier.y; }
+      else if (s.follow && s.off && !s.follow.dead) {          // 护航舰跟随母舰阵位
+        const tx = s.follow.x + s.off[0], ty = s.follow.y + s.off[1];
+        s.x += (tx - s.x) * 0.06; s.y += (ty - s.y) * 0.06;
+      } else if (s.side === 'E' && s.kind === 'carrier') {      // 敌航母压进+游走
+        const ty = 90 + Math.min(wave * 6, 60);
+        s.y += (ty - s.y) * 0.01;
+        s.x += Math.sin(frame * 0.008 + s.bob) * 0.8;
+        s.x = Math.max(60, Math.min(W - 60, s.x));
+      }
+      // 航迹
+      if (frame % 7 === 0) wakes.push({ x: s.x + (Math.random() - .5) * 8, y: s.y + s.h / 2 * (s.side === 'P' ? 1 : -1), life: 40 });
+      // 开火
+      if (--s.cd <= 0) {
+        const foes = alive(s.side === 'P' ? 'E' : 'P');
+        const tgt = nearest(s, foes);
+        s.cd = s.kind === 'carrier' ? 100 + Math.floor(Math.random() * 60) : 130 + Math.floor(Math.random() * 80);
+        if (tgt) {
+          const ang = Math.atan2(tgt.y - s.y, tgt.x - s.x);
+          shells.push({ x: s.x, y: s.y, vx: Math.cos(ang) * 4.6, vy: Math.sin(ang) * 4.6,
+                        side: s.side, dmg: s.kind === 'carrier' ? 10 : 6, big: s.kind === 'carrier' });
+          sfx.shot();
+        }
+      }
+      // 敌航母空袭
+      if (s.side === 'E' && s.kind === 'carrier' && enemyStrikeCd <= 0) {
+        enemyStrikeCd = ENEMY_STRIKE_CD; sfx.alarm(); launchStrike('E', s);
+      }
+    }
+
+    // ---- 炮弹 ----
+    for (const sh of shells) {
+      sh.x += sh.vx; sh.y += sh.vy;
+      for (const s of ships) {
+        if (s.dead || s.side === sh.side) continue;
+        if (Math.abs(sh.x - s.x) < s.w / 2 + 4 && Math.abs(sh.y - s.y) < s.h / 2 + 4) {
+          sh.dead = true; hitShip(s, sh.dmg, sh.x, sh.y); break;
+        }
+      }
+      if (sh.x < -10 || sh.x > W + 10 || sh.y < -10 || sh.y > H + 10) sh.dead = true;
+    }
+    shells = shells.filter(s => !s.dead);
+
+    // ---- 飞机 ----
+    for (const p of planes) {
+      if (p.phase === 'out') {
+        if (p.tgt && !p.tgt.dead) {
+          const ang = Math.atan2(p.tgt.y - p.y, p.tgt.x - p.x);
+          p.vx = Math.cos(ang) * 2.8; p.vy = Math.sin(ang) * 2.8;
+          if (Math.hypot(p.tgt.x - p.x, p.tgt.y - p.y) < 24) {
+            p.phase = 'bomb';
+            bombs.push({ x: p.tgt.x + (Math.random() - .5) * 30, y: p.tgt.y + (Math.random() - .5) * 30,
+                         side: p.side, t: 26 });
+          }
+        } else {
+          p.tgt = nearest(p, alive(p.side === 'P' ? 'E' : 'P'));
+          if (!p.tgt) { p.phase = 'gone'; }
+        }
+      } else if (p.phase === 'bomb') {
+        p.x += p.vx; p.y += p.vy;
+        if (p.y < -30 || p.y > H + 30 || p.x < -30 || p.x > W + 30) p.phase = 'gone';
+      }
+    }
+    planes = planes.filter(p => p.phase !== 'gone');
+
+    // ---- 炸弹 ----
+    for (const b of bombs) {
+      b.t--;
+      if (b.t <= 0) {
+        b.dead = true;
+        explode(b.x, b.y, '#ffb46e', 22, 1.6); splash(b.x, b.y);
+        shake = Math.max(shake, 10); sfx.boom();
+        areaDamage(b.x, b.y, b.side, BOMB_DMG);
+      }
+    }
+    bombs = bombs.filter(b => !b.dead);
+
+    for (const w of wakes) w.life--;
+    wakes = wakes.filter(w => w.life > 0);
+    for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vx *= .96; p.vy *= .96; p.life--; }
+    particles = particles.filter(p => p.life > 0);
+    if (shake > 0) shake--;
+
+    // ---- 胜负与波次 ----
+    const pc = ships.find(s => s.side === 'P' && s.kind === 'carrier');
+    if (pc && pc.dead) {
+      state = ST_OVER; sfx.lose();
+      if (score > best) { best = score; localStorage.setItem('carrierBest', best); }
+      updateHud(); return;
+    }
+    if (!alive('E').length) {          // 过波不暂停，直接刷下一波
+      score += WAVE_BONUS; sfx.wave();
+      if (pc) pc.hp = Math.min(pc.maxHp, pc.hp + WAVE_REPAIR);
+      spawnEnemyWave(); updateHud();
+    }
+  }
+
+  // ---------- 绘制 ----------
+  function drawSea() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0a2c4e'); g.addColorStop(.5, '#0d3a66'); g.addColorStop(1, '#0a2c4e');
+    ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+    ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1.5;
+    for (let y = 20; y < H; y += 26) {
+      ctx.beginPath();
+      for (let x = -20; x <= W + 20; x += 12) {
+        const yy = y + Math.sin((x + frame * 1.2) * 0.05 + y) * 3;
+        x === -20 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    for (const w of wakes) {
+      ctx.globalAlpha = w.life / 40 * .5;
+      ctx.beginPath(); ctx.arc(w.x, w.y, 3 + (40 - w.life) * .15, 0, 6.29); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawShip(s) {
+    const y = s.y + Math.sin(s.bob) * 1.5;
+    ctx.save(); ctx.translate(s.x, y);
+    const w = s.w, h = s.h, dir = s.side === 'P' ? -1 : 1;   // 船头朝向敌方
+    // 船体
+    ctx.fillStyle = s.side === 'P' ? '#5d7899' : '#8a5a7a';
+    ctx.beginPath();
+    ctx.moveTo(0, dir * (h / 2 + 8));
+    ctx.lineTo(w / 2, dir * (h / 4));
+    ctx.lineTo(w / 2, -dir * (h / 2 - 4));
+    ctx.lineTo(w / 3, -dir * (h / 2));
+    ctx.lineTo(-w / 3, -dir * (h / 2));
+    ctx.lineTo(-w / 2, -dir * (h / 2 - 4));
+    ctx.lineTo(-w / 2, dir * (h / 4));
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 1; ctx.stroke();
+    if (s.kind === 'carrier') {
+      // 飞行甲板斜纹 + 跑道线
+      ctx.fillStyle = 'rgba(255,255,255,.14)';
+      ctx.fillRect(-w / 2 + 4, -h / 2 + 6, w - 8, h - 12);
+      ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.moveTo(0, -h / 2 + 8); ctx.lineTo(0, h / 2 - 8); ctx.stroke();
+      ctx.setLineDash([]);
+      // 舰岛
+      ctx.fillStyle = '#39485c'; ctx.fillRect(w / 2 - 12, dir * 6 - 8, 9, 16);
+      if (s.side === 'E') {   // 敌舰岛：孩童头像徽标
+        const fr = 7;
+        ctx.save();
+        ctx.beginPath(); ctx.arc(w / 2 - 7.5, dir * 6, fr, 0, 6.29); ctx.clip();
+        if (BOSS_FACE.complete && BOSS_FACE.naturalWidth) ctx.drawImage(BOSS_FACE, w / 2 - 7.5 - fr, dir * 6 - fr, fr * 2, fr * 2);
+        else { ctx.fillStyle = '#ffb46e'; ctx.fill(); }
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(w / 2 - 7.5, dir * 6, fr, 0, 6.29); ctx.stroke();
+      }
+    } else {
+      // 护航舰炮塔
+      ctx.fillStyle = '#2f3d4f';
+      ctx.beginPath(); ctx.arc(0, dir * (h / 4), 4, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -dir * (h / 4), 3, 0, 6.29); ctx.fill();
+    }
+    ctx.restore();
+    // 血条
+    if (s.hp < s.maxHp) {
+      ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(s.x - 18, y - s.h / 2 - 10, 36, 4);
+      ctx.fillStyle = s.hp / s.maxHp > .5 ? '#7CFC00' : s.hp / s.maxHp > .25 ? '#ffd24d' : '#ff4d4d';
+      ctx.fillRect(s.x - 17, y - s.h / 2 - 9, 34 * Math.max(0, s.hp / s.maxHp), 2);
+    }
+  }
+
+  function draw() {
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+    drawSea();
+
+    // 炸弹落点预警
+    for (const b of bombs) {
+      ctx.strokeStyle = 'rgba(255,180,110,.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(b.x, b.y, BOMB_R * (1 - b.t / 26) * .8 + 6, 0, 6.29); ctx.stroke();
+    }
+    // 炮弹
+    for (const sh of shells) {
+      ctx.fillStyle = sh.side === 'P' ? '#ffe08a' : '#ff9de0';
+      ctx.beginPath(); ctx.arc(sh.x, sh.y, sh.big ? 4 : 3, 0, 6.29); ctx.fill();
+    }
+    for (const s of ships) if (!s.dead) drawShip(s);
+    // 飞机
+    for (const p of planes) {
+      ctx.save(); ctx.translate(p.x, p.y);
+      ctx.fillStyle = 'rgba(0,0,0,.3)';
+      ctx.beginPath(); ctx.ellipse(4, 6, 8, 3, 0, 0, 6.29); ctx.fill();
+      ctx.rotate(p.side === 'P' ? (p.phase === 'out' ? 0 : Math.PI) : (p.phase === 'out' ? Math.PI : 0));
+      ctx.fillStyle = p.side === 'P' ? '#cfe8ff' : '#ffd0e0';
+      ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(3, 2); ctx.lineTo(9, 5); ctx.lineTo(2, 4);
+      ctx.lineTo(2, 8); ctx.lineTo(-2, 8); ctx.lineTo(-2, 4); ctx.lineTo(-9, 5); ctx.lineTo(-3, 2);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / 36);
+      ctx.fillStyle = p.color; ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    // 敌航母血条（顶部）
+    const ec = ships.find(s => s.side === 'E' && s.kind === 'carrier' && !s.dead);
+    if (ec) {
+      ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(W / 2 - 140, 30, 280, 10);
+      ctx.fillStyle = '#c05de0'; ctx.fillRect(W / 2 - 138, 32, 276 * Math.max(0, ec.hp / ec.maxHp), 6);
+      ctx.fillStyle = '#f0d0ff'; ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('敌方航母 ' + ec.hp + ' / ' + ec.maxHp, W / 2, 26);
+    }
+    // 我方航母血条 + 空袭冷却（底部）
+    const pc = ships.find(s => s.side === 'P' && s.kind === 'carrier' && !s.dead);
+    if (pc) {
+      ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(12, H - 22, 160, 10);
+      ctx.fillStyle = '#4da3ff'; ctx.fillRect(14, H - 20, 156 * Math.max(0, pc.hp / pc.maxHp), 6);
+      ctx.fillStyle = '#bfe0ff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('我方航母 ' + pc.hp, 12, H - 28);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = strikeCd <= 0 ? '#9fe89f' : '#8899aa';
+      ctx.fillText(strikeCd <= 0 ? '🛫 空袭就绪' : '🛫 充能 ' + Math.ceil(strikeCd / 60) + 's', W - 90, H - 24);
+    }
+    ctx.fillStyle = '#f0d0ff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('WAVE ' + wave, 12, 46);
+
+    // 波次横幅
+    if (state === ST_PLAY && waveBanner > 0 && !paused) {
+      const a = Math.min(1, waveBanner / 40);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(13,58,102,.55)'; ctx.fillRect(0, H / 2 - 130, W, 64);
+      ctx.fillStyle = '#bfe0ff'; ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('⚠ WAVE ' + wave + ' · 敌方编队来袭 ⚠', W / 2, H / 2 - 88);
+      ctx.globalAlpha = 1;
+    }
+
+    if (state === ST_START) {
+      ctx.fillStyle = 'rgba(6,18,31,.85)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#bfe0ff'; ctx.font = 'bold 40px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('海 战：航 母 编 队', W / 2, 150);
+      ctx.fillStyle = '#8fb8dd'; ctx.font = '15px sans-serif';
+      ctx.fillText('方向键/WASD/触摸拖动 指挥我方航母', W / 2, 210);
+      ctx.fillText('护航舰艇自动开炮掩护', W / 2, 236);
+      ctx.fillText('空格 / 🛫按钮 发射舰载机空袭敌编队', W / 2, 262);
+      ctx.fillText('敌航母也会放飞机轰炸您', W / 2, 288);
+      ctx.fillText('无尽波次：敌编队全灭直接刷下一波', W / 2, 314);
+      ctx.fillText('P 暂停 · M 静音', W / 2, 340);
+      ctx.fillStyle = '#ffe08a'; ctx.font = 'bold 20px sans-serif';
+      if (Math.floor(frame / 30) % 2 === 0) ctx.fillText('点击 或 按空格开战', W / 2, 420);
+    } else if (state === ST_OVER) {
+      ctx.fillStyle = 'rgba(6,18,31,.82)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#ff5d5d'; ctx.font = 'bold 40px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('航母沉没', W / 2, 220);
+      ctx.fillStyle = '#8fb8dd'; ctx.font = '18px sans-serif';
+      ctx.fillText('打到 WAVE ' + wave, W / 2, 252);
+      ctx.fillStyle = '#fff'; ctx.font = '22px sans-serif';
+      ctx.fillText('得分 ' + score + ' 最高 ' + best, W / 2, 286);
+      if (score >= best && score > 0) {
+        ctx.fillStyle = '#ffe08a'; ctx.font = 'bold 18px sans-serif';
+        ctx.fillText('🏆 新纪录！', W / 2, 318);
+      }
+      ctx.fillStyle = '#8fb8dd'; ctx.font = '18px sans-serif';
+      if (Math.floor(frame / 30) % 2 === 0) ctx.fillText('点击 或 按空格再来一局', W / 2, 380);
+    } else if (paused) {
+      ctx.fillStyle = 'rgba(6,18,31,.6)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 32px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('已暂停', W / 2, H / 2 - 10);
+      ctx.font = '16px sans-serif'; ctx.fillStyle = '#8fb8dd';
+      ctx.fillText('按 P 或点击继续', W / 2, H / 2 + 26);
+    }
+  }
+
+  function loop() { update(); draw(); requestAnimationFrame(loop); }
+  loop();
+
+  function fit() {
+    const s = Math.min((innerWidth - 16) / W, (innerHeight - 16) / H, 1.4);
+    cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px';
+  }
+  addEventListener('resize', fit);
+  fit();
+})();
+</script>
+</body>
+</html>
