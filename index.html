@@ -19,7 +19,7 @@
     box-shadow: 0 0 40px rgba(60, 140, 220, .22);
   }
   #hud {
-    position: absolute; top: 8px; left: 12px; right: 92px;
+    position: absolute; top: 8px; left: 12px; right: 180px;
     display: flex; justify-content: space-between;
     color: #bfe0ff; font-size: 14px; pointer-events: none; text-shadow: 0 1px 3px #000;
   }
@@ -30,6 +30,12 @@
   }
   #strikeBtn { right: 46px; width: 62px; }
   #muteBtn { right: 8px; width: 32px; }
+  #godBtn {
+    right: 114px; width: 62px;
+    background: rgba(255,255,255,.12); border: none; border-radius: 6px;
+    color: #fff; font-size: 13px; height: 28px; padding: 0 7px; cursor: pointer;
+  }
+  #godBtn.on { background: rgba(110,230,160,.5); }
 </style>
 </head>
 <body>
@@ -39,6 +45,7 @@
     <span id="score">得分 0</span>
     <span id="best">最高 0</span>
   </div>
+  <button id="godBtn" title="无敌模式">🛡</button>
   <button id="strikeBtn" title="舰载机空袭 (空格)">🛫空袭</button>
   <button id="muteBtn" title="静音 (M)">🔊</button>
 </div>
@@ -103,6 +110,16 @@
   };
   function toggleMute() { muted = !muted; $mute.textContent = muted ? '🔇' : '🔊'; }
   $mute.addEventListener('click', e => { e.stopPropagation(); initAudio(); toggleMute(); });
+
+  // ---------- 无敌模式 ----------
+  const $god = document.getElementById('godBtn');
+  let god = localStorage.getItem('cbGod') === '1';
+  function paintGod() { $god.classList.toggle('on', god); $god.textContent = god ? '🛡ON' : '🛡'; }
+  $god.addEventListener('click', e => {
+    e.stopPropagation(); god = !god;
+    localStorage.setItem('cbGod', god ? '1' : '0'); paintGod();
+  });
+  paintGod();
 
   // ---------- 状态 ----------
   const ST_START = 0, ST_PLAY = 1, ST_OVER = 2;
@@ -172,6 +189,7 @@
 
   function hitShip(s, dmg, x, y) {
     if (s.dead) return;
+    if (god && s.side === 'P') { splash(x, y); sfx.hit(); return; }
     s.hp -= dmg; splash(x, y); sfx.hit();
     if (s.hp <= 0) {
       s.dead = true;
@@ -458,6 +476,10 @@
       ctx.beginPath(); ctx.arc(sh.x, sh.y, sh.big ? 4 : 3, 0, 6.29); ctx.fill();
     }
     for (const s of ships) if (!s.dead) drawShip(s);
+    if (god && state === ST_PLAY) {
+      ctx.strokeStyle = 'rgba(120,255,190,.6)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(carrier.x, carrier.y, 62, 0, 6.29); ctx.stroke();
+    }
     // 飞机
     for (const p of planes) {
       ctx.save(); ctx.translate(p.x, p.y);
@@ -520,7 +542,8 @@
       ctx.fillText('空格 / 🛫按钮 发射舰载机空袭敌编队', W / 2, 262);
       ctx.fillText('敌航母也会放飞机轰炸您', W / 2, 288);
       ctx.fillText('无尽波次：敌编队全灭直接刷下一波', W / 2, 314);
-      ctx.fillText('P 暂停 · M 静音', W / 2, 340);
+      ctx.fillText('🛡 按钮 = 无敌模式（再点一次关闭）', W / 2, 340);
+      ctx.fillText('P 暂停 · M 静音', W / 2, 366);
       ctx.fillStyle = '#ffe08a'; ctx.font = 'bold 20px sans-serif';
       if (Math.floor(frame / 30) % 2 === 0) ctx.fillText('点击 或 按空格开战', W / 2, 420);
     } else if (state === ST_OVER) {
